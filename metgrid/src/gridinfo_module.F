@@ -294,6 +294,9 @@ module gridinfo_module
 #ifdef IO_GRIB1
           io_form_metgrid /= GRIB1 .and. &
 #endif
+#ifdef IO_PNETCDF
+          io_form_metgrid /= PNETCDF .and. &
+#endif
           .true. ) then
          call mprintf(.true.,WARN,'Valid io_form_metgrid values are:')
 #ifdef IO_BINARY
@@ -304,6 +307,9 @@ module gridinfo_module
 #endif
 #ifdef IO_GRIB1
          call mprintf(.true.,WARN,'       %i (=GRIB1)',i1=GRIB1)
+#endif
+#ifdef IO_PNETCDF
+         call mprintf(.true.,WARN,'       %i (=PNETCDF)',i1=PNETCDF)
 #endif
          call mprintf(.true.,ERROR,'No valid value for io_form_metgrid was specified in the namelist.')
       end if
