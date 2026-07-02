@@ -62,6 +62,9 @@ module output_module
 #endif
   
       implicit none
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      logical :: parallel_write
   
       ! Arguments
       integer, intent(in) :: nest_number, dynopt, &
@@ -87,6 +90,12 @@ module output_module
       character (len=128), dimension(1) :: geo_flags
       character (len=MAX_FILENAME_LEN) :: output_fname
       logical :: supports_training, supports_3d_fields
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      parallel_write = do_tiled_output
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) parallel_write = .true.
+#endif
 #ifdef _GEOGRID
       character (len=128) :: output_flag
 #endif
@@ -97,13 +106,16 @@ module output_module
                               start_mem_1, end_mem_1, start_mem_2, end_mem_2, &
                               extra_col, extra_row)
   
-      if (my_proc_id == IO_NODE .or. do_tiled_output) then
+      if (my_proc_id == IO_NODE .or. parallel_write) then
       istatus = 0
 #ifdef IO_BINARY
       if (io_form_output == BINARY) call ext_int_ioinit('sysdep info', istatus)
 #endif
 #ifdef IO_NETCDF
       if (io_form_output == NETCDF) call ext_ncd_ioinit('sysdep info', istatus)
+#endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) call ext_pnc_ioinit('sysdep info', istatus)
 #endif
 #ifdef IO_GRIB1
       if (io_form_output == GRIB1) call ext_gr1_ioinit('sysdep info', istatus)
@@ -117,6 +129,9 @@ module output_module
 #endif
 #ifdef IO_NETCDF
       if (io_form_output == NETCDF) call ext_ncd_inquiry('OPEN_COMMIT_WRITE',coption,istatus)
+#endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) call ext_pnc_inquiry('OPEN_COMMIT_WRITE',coption,istatus)
 #endif
 #ifdef IO_GRIB1
       if (io_form_output == GRIB1) call ext_gr1_inquiry('OPEN_COMMIT_WRITE',coption,istatus)
@@ -138,6 +153,9 @@ module output_module
 #ifdef IO_NETCDF
       if (io_form_output == NETCDF) call ext_ncd_inquiry('SUPPORT_3D_FIELDS',coption,istatus)
 #endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) call ext_pnc_inquiry('SUPPORT_3D_FIELDS',coption,istatus)
+#endif
 #ifdef IO_GRIB1
       if (io_form_output == GRIB1) call ext_gr1_inquiry('SUPPORT_3D_FIELDS',coption,istatus)
 #endif
@@ -153,6 +171,13 @@ module output_module
   
       comm_1 = 1
       comm_2 = 1
+      ! === WPS-PNETCDF-PHASE2 ===
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) then
+         comm_1 = comm
+         comm_2 = comm
+      end if
+#endif
   
 #ifdef _GEOGRID
       output_fname = ' '
@@ -162,6 +187,9 @@ module output_module
 #endif
 #ifdef IO_NETCDF
          if (io_form_output == NETCDF) output_fname = trim(opt_output_from_geogrid_path)//'geo_em.d  .nc'
+#endif
+#ifdef IO_PNETCDF
+         if (io_form_output == PNETCDF) output_fname = trim(opt_output_from_geogrid_path)//'geo_em.d  .nc'
 #endif
 #ifdef IO_GRIB1
          if (io_form_output == GRIB1) output_fname = trim(opt_output_from_geogrid_path)//'geo_em.d  .grib'
@@ -176,6 +204,9 @@ module output_module
 #ifdef IO_NETCDF
             if (io_form_output == NETCDF) output_fname = trim(opt_output_from_geogrid_path)//'geo_nmm.d  .nc'
 #endif
+#ifdef IO_PNETCDF
+            if (io_form_output == PNETCDF) output_fname = trim(opt_output_from_geogrid_path)//'geo_nmm.d  .nc'
+#endif
 #ifdef IO_GRIB1
             if (io_form_output == GRIB1) output_fname = trim(opt_output_from_geogrid_path)//'geo_nmm.d  .grib'
 #endif
@@ -187,6 +218,9 @@ module output_module
 #endif
 #ifdef IO_NETCDF
             if (io_form_output == NETCDF) output_fname = trim(opt_output_from_geogrid_path)//'geo_nmm_nest.l  .nc'
+#endif
+#ifdef IO_PNETCDF
+            if (io_form_output == PNETCDF) output_fname = trim(opt_output_from_geogrid_path)//'geo_nmm_nest.l  .nc'
 #endif
 #ifdef IO_GRIB1
             if (io_form_output == GRIB1) output_fname = trim(opt_output_from_geogrid_path)//'geo_nmm_nest.l  .grib'
@@ -215,6 +249,11 @@ module output_module
             output_fname = trim(opt_output_from_metgrid_path)//'met_em.d  .'//trim(datestr)//'.nc'
          end if
 #endif
+#ifdef IO_PNETCDF
+         if (io_form_output == PNETCDF) then
+            output_fname = trim(opt_output_from_metgrid_path)//'met_em.d  .'//trim(datestr)//'.nc'
+         end if
+#endif
 #ifdef IO_GRIB1
          if (io_form_output == GRIB1) then
             output_fname = trim(opt_output_from_metgrid_path)//'met_em.d  .'//trim(datestr)//'.grib'
@@ -230,6 +269,11 @@ module output_module
 #endif
 #ifdef IO_NETCDF
          if (io_form_output == NETCDF) then
+            output_fname = trim(opt_output_from_metgrid_path)//'met_nmm.d  .'//trim(datestr)//'.nc'
+         end if
+#endif
+#ifdef IO_PNETCDF
+         if (io_form_output == PNETCDF) then
             output_fname = trim(opt_output_from_metgrid_path)//'met_nmm.d  .'//trim(datestr)//'.nc'
          end if
 #endif
@@ -254,7 +298,7 @@ module output_module
       ! If the implementation requires or supports open_for_write begin/commit semantics
       if (supports_training) then
   
-         if (my_proc_id == IO_NODE .or. do_tiled_output) then
+         if (my_proc_id == IO_NODE .or. parallel_write) then
             istatus = 0
 #ifdef IO_BINARY
             if (io_form_output == BINARY) then
@@ -264,6 +308,11 @@ module output_module
 #ifdef IO_NETCDF
             if (io_form_output == NETCDF) then
                call ext_ncd_open_for_write_begin(trim(output_fname), comm_1, comm_2, 'sysdep info', handle, istatus)
+            end if
+#endif
+#ifdef IO_PNETCDF
+            if (io_form_output == PNETCDF) then
+               call ext_pnc_open_for_write_begin(trim(output_fname), comm_1, comm_2, 'sysdep info', handle, istatus)
             end if
 #endif
 #ifdef IO_GRIB1
@@ -288,13 +337,16 @@ module output_module
     
          end do
    
-         if (my_proc_id == IO_NODE .or. do_tiled_output) then
+         if (my_proc_id == IO_NODE .or. parallel_write) then
             istatus = 0
 #ifdef IO_BINARY
             if (io_form_output == BINARY) call ext_int_open_for_write_commit(handle, istatus)
 #endif
 #ifdef IO_NETCDF
             if (io_form_output == NETCDF) call ext_ncd_open_for_write_commit(handle, istatus)
+#endif
+#ifdef IO_PNETCDF
+            if (io_form_output == PNETCDF) call ext_pnc_open_for_write_commit(handle, istatus)
 #endif
 #ifdef IO_GRIB1
             if (io_form_output == GRIB1) call ext_gr1_open_for_write_commit(handle, istatus)
@@ -304,7 +356,7 @@ module output_module
   
       else ! No training required
   
-         if (my_proc_id == IO_NODE .or. do_tiled_output) then
+         if (my_proc_id == IO_NODE .or. parallel_write) then
             istatus = 0
 #ifdef IO_BINARY
             if (io_form_output == BINARY) then
@@ -314,6 +366,11 @@ module output_module
 #ifdef IO_NETCDF
             if (io_form_output == NETCDF) then
                call ext_ncd_open_for_write(trim(output_fname), comm_1, comm_2, 'sysdep info', handle, istatus)
+            end if
+#endif
+#ifdef IO_PNETCDF
+            if (io_form_output == PNETCDF) then
+               call ext_pnc_open_for_write(trim(output_fname), comm_1, comm_2, 'sysdep info', handle, istatus)
             end if
 #endif
 #ifdef IO_GRIB1
@@ -333,12 +390,12 @@ module output_module
       ep2 = end_patch_2
   
       if (grid_type == 'C') then
-         if (extra_col .or. (my_proc_id == IO_NODE .and. .not. do_tiled_output)) then
+         if (extra_col .or. (my_proc_id == IO_NODE .and. .not. parallel_write)) then
             ep1_stag = ep1 + 1
          else
             ep1_stag = ep1
          end if
-         if (extra_row .or. (my_proc_id == IO_NODE .and. .not. do_tiled_output)) then
+         if (extra_row .or. (my_proc_id == IO_NODE .and. .not. parallel_write)) then
             ep2_stag = ep2 + 1
          else
             ep2_stag = ep2
@@ -400,14 +457,26 @@ module output_module
                               subgrid_ratio_x(nest_number), subgrid_ratio_y(nest_number),                &
                               corner_lats, corner_lons, flags=geo_flags, nflags=ngeo_flags)
 
+#ifdef IO_PNETCDF
+      ! WPS-PNETCDF-PATCH: enter define mode for FLAG_* attr batch
+      if (io_form_output == PNETCDF .and. (my_proc_id == IO_NODE .or. parallel_write)) then
+         call ext_pnc_redef(handle, istatus)
+      end if
+#endif
       do i=1,NUM_FIELDS
          call get_output_flag(trim(fields(i)%fieldname), output_flag, istatus)
          if (istatus == 0) then
-             if (my_proc_id == IO_NODE .or. do_tiled_output) then
+             if (my_proc_id == IO_NODE .or. parallel_write) then
                 call ext_put_dom_ti_integer_scalar(trim(output_flag), 1)
              end if
          end if
       end do
+#ifdef IO_PNETCDF
+      ! WPS-PNETCDF-PATCH: leave define mode after FLAG_* attr batch
+      if (io_form_output == PNETCDF .and. (my_proc_id == IO_NODE .or. parallel_write)) then
+         call ext_pnc_enddef(handle, istatus)
+      end if
+#endif
 #endif
  
    end subroutine output_init
@@ -436,6 +505,9 @@ module output_module
       use parallel_module
   
       implicit none
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      logical :: parallel_write
   
       ! Arguments
       integer, intent(in) :: nest_num
@@ -460,6 +532,12 @@ module output_module
       character (len=128), dimension(3) :: dimnames 
       integer :: sr_x, sr_y
       logical :: is_subgrid_var, sub_status
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      parallel_write = do_tiled_output
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) parallel_write = .true.
+#endif
   
       !
       ! First find out how many fields there are
@@ -699,7 +777,7 @@ module output_module
             fields(3)%dom_end(2) = fields(3)%dom_end(2) + 1
             fields(3)%mem_end(2) = fields(3)%mem_end(2) + 1
             fields(3)%patch_end(2) = fields(3)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(3)%dom_end(2) = fields(3)%dom_end(2) + 1
          end if
          fields(3)%dimnames(2) = 'south_north_stag'
@@ -711,7 +789,7 @@ module output_module
             fields(4)%dom_end(2) = fields(4)%dom_end(2) + 1
             fields(4)%mem_end(2) = fields(4)%mem_end(2) + 1
             fields(4)%patch_end(2) = fields(4)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(4)%dom_end(2) = fields(4)%dom_end(2) + 1
          end if
          fields(4)%dimnames(2) = 'south_north_stag'
@@ -723,7 +801,7 @@ module output_module
             fields(5)%dom_end(1) = fields(5)%dom_end(1) + 1
             fields(5)%mem_end(1) = fields(5)%mem_end(1) + 1
             fields(5)%patch_end(1) = fields(5)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(5)%dom_end(1) = fields(5)%dom_end(1) + 1
          end if
          fields(5)%dimnames(1) = 'west_east_stag'
@@ -735,7 +813,7 @@ module output_module
             fields(6)%dom_end(1) = fields(6)%dom_end(1) + 1
             fields(6)%mem_end(1) = fields(6)%mem_end(1) + 1
             fields(6)%patch_end(1) = fields(6)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(6)%dom_end(1) = fields(6)%dom_end(1) + 1
          end if
          fields(6)%dimnames(1) = 'west_east_stag'
@@ -747,7 +825,7 @@ module output_module
             fields(10)%dom_end(2) = fields(10)%dom_end(2) + 1
             fields(10)%mem_end(2) = fields(10)%mem_end(2) + 1
             fields(10)%patch_end(2) = fields(10)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(10)%dom_end(2) = fields(10)%dom_end(2) + 1
          end if
          fields(10)%dimnames(2) = 'south_north_stag'
@@ -759,7 +837,7 @@ module output_module
             fields(11)%dom_end(1) = fields(11)%dom_end(1) + 1
             fields(11)%mem_end(1) = fields(11)%mem_end(1) + 1
             fields(11)%patch_end(1) = fields(11)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(11)%dom_end(1) = fields(11)%dom_end(1) + 1
          end if
          fields(11)%dimnames(1) = 'west_east_stag'
@@ -771,7 +849,7 @@ module output_module
             fields(13)%dom_end(2) = fields(13)%dom_end(2) + 1
             fields(13)%mem_end(2) = fields(13)%mem_end(2) + 1
             fields(13)%patch_end(2) = fields(13)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(13)%dom_end(2) = fields(13)%dom_end(2) + 1
          end if
          fields(13)%dimnames(2) = 'south_north_stag'
@@ -783,7 +861,7 @@ module output_module
             fields(14)%dom_end(1) = fields(14)%dom_end(1) + 1
             fields(14)%mem_end(1) = fields(14)%mem_end(1) + 1
             fields(14)%patch_end(1) = fields(14)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(14)%dom_end(1) = fields(14)%dom_end(1) + 1
          end if
          fields(14)%dimnames(1) = 'west_east_stag'
@@ -795,7 +873,7 @@ module output_module
             fields(16)%dom_end(2) = fields(16)%dom_end(2) + 1
             fields(16)%mem_end(2) = fields(16)%mem_end(2) + 1
             fields(16)%patch_end(2) = fields(16)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(16)%dom_end(2) = fields(16)%dom_end(2) + 1
          end if
          fields(16)%dimnames(2) = 'south_north_stag'
@@ -807,7 +885,7 @@ module output_module
             fields(17)%dom_end(1) = fields(17)%dom_end(1) + 1
             fields(17)%mem_end(1) = fields(17)%mem_end(1) + 1
             fields(17)%patch_end(1) = fields(17)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(17)%dom_end(1) = fields(17)%dom_end(1) + 1
          end if
          fields(17)%dimnames(1) = 'west_east_stag'
@@ -819,14 +897,14 @@ module output_module
             fields(23)%dom_end(2) = fields(23)%dom_end(2) + 1
             fields(23)%mem_end(2) = fields(23)%mem_end(2) + 1
             fields(23)%patch_end(2) = fields(23)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(23)%dom_end(2) = fields(23)%dom_end(2) + 1
          end if
          if (extra_col) then
             fields(23)%dom_end(1) = fields(23)%dom_end(1) + 1
             fields(23)%mem_end(1) = fields(23)%mem_end(1) + 1
             fields(23)%patch_end(1) = fields(23)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(23)%dom_end(1) = fields(23)%dom_end(1) + 1
          end if
          fields(23)%dimnames(1) = 'west_east_stag'
@@ -839,14 +917,14 @@ module output_module
             fields(24)%dom_end(2) = fields(24)%dom_end(2) + 1
             fields(24)%mem_end(2) = fields(24)%mem_end(2) + 1
             fields(24)%patch_end(2) = fields(24)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(24)%dom_end(2) = fields(24)%dom_end(2) + 1
          end if
          if (extra_col) then
             fields(24)%dom_end(1) = fields(24)%dom_end(1) + 1
             fields(24)%mem_end(1) = fields(24)%mem_end(1) + 1
             fields(24)%patch_end(1) = fields(24)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(24)%dom_end(1) = fields(24)%dom_end(1) + 1
          end if
          fields(24)%dimnames(1) = 'west_east_stag'
@@ -859,7 +937,7 @@ module output_module
             fields(25)%dom_end(1) = fields(25)%dom_end(1) + 1
             fields(25)%mem_end(1) = fields(25)%mem_end(1) + 1
             fields(25)%patch_end(1) = fields(25)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(25)%dom_end(1) = fields(25)%dom_end(1) + 1
          end if
          fields(25)%dimnames(1) = 'west_east_stag'
@@ -871,7 +949,7 @@ module output_module
             fields(26)%dom_end(1) = fields(26)%dom_end(1) + 1
             fields(26)%mem_end(1) = fields(26)%mem_end(1) + 1
             fields(26)%patch_end(1) = fields(26)%patch_end(1) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(26)%dom_end(1) = fields(26)%dom_end(1) + 1
          end if
          fields(26)%dimnames(1) = 'west_east_stag'
@@ -883,7 +961,7 @@ module output_module
             fields(27)%dom_end(2) = fields(27)%dom_end(2) + 1
             fields(27)%mem_end(2) = fields(27)%mem_end(2) + 1
             fields(27)%patch_end(2) = fields(27)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(27)%dom_end(2) = fields(27)%dom_end(2) + 1
          end if
          fields(27)%dimnames(2) = 'south_north_stag'
@@ -895,7 +973,7 @@ module output_module
             fields(28)%dom_end(2) = fields(28)%dom_end(2) + 1
             fields(28)%mem_end(2) = fields(28)%mem_end(2) + 1
             fields(28)%patch_end(2) = fields(28)%patch_end(2) + 1
-         else if (my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+         else if (my_proc_id == IO_NODE .or. parallel_write) then
             fields(28)%dom_end(2) = fields(28)%dom_end(2) + 1
          end if
          fields(28)%dimnames(2) = 'south_north_stag'
@@ -998,7 +1076,7 @@ module output_module
                fields(nfields)%mem_end(1)   = fields(nfields)%mem_end(1) + 1
                fields(nfields)%patch_end(1) = fields(nfields)%patch_end(1) + 1
             else if ((istagger == U .or. istagger == CORNER .or. sr_x > 1) &
-                     .and. my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+                     .and. (my_proc_id == IO_NODE .or. parallel_write)) then
                fields(nfields)%dom_end(1)=fields(nfields)%dom_end(1) + 1
             end if !}
     
@@ -1007,7 +1085,7 @@ module output_module
                fields(nfields)%mem_end(2)   = fields(nfields)%mem_end(2) + 1
                fields(nfields)%patch_end(2) = fields(nfields)%patch_end(2) + 1
             else if ((istagger == V .or. istagger == CORNER .or. sr_y > 1) &
-                     .and. my_proc_id == IO_NODE .and. .not. do_tiled_output) then
+                     .and. (my_proc_id == IO_NODE .or. parallel_write)) then
                fields(nfields)%dom_end(2)=fields(nfields)%dom_end(2) + 1
             end if !}
 
@@ -1064,6 +1142,9 @@ module output_module
                           cname, datestr, real_array, is_training)
  
       implicit none
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      logical :: parallel_write
   
       ! Arguments
       integer, intent(in) :: start_mem_i, end_mem_i, start_mem_j, end_mem_j, start_mem_k, end_mem_k
@@ -1082,11 +1163,17 @@ module output_module
       integer, dimension(3) :: sd, ed, sp, ep, sm, em
       real, pointer, dimension(:,:,:) :: real_dom_array
       logical :: allocated_real_locally
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      parallel_write = do_tiled_output
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) parallel_write = .true.
+#endif
   
       allocated_real_locally = .false.
   
       ! If we are running distributed memory and need to gather all tiles onto a single processor for output
-      if (nprocs > 1 .and. .not. do_tiled_output) then
+      if (nprocs > 1 .and. .not. parallel_write) then
          do i=1,NUM_FIELDS
             if ( (index(cname, trim(fields(i)%fieldname) ) /= 0) .and. &
                   (len_trim(cname) == len_trim(fields(i)%fieldname)) ) then
@@ -1126,10 +1213,17 @@ module output_module
       end if
   
       ! Now a write call is only done if each processor writes its own file, or if we are the IO_NODE
-      if (my_proc_id == IO_NODE .or. do_tiled_output) then
+      if (my_proc_id == IO_NODE .or. parallel_write) then
          comm_1 = 1
          comm_2 = 1
          domain_desc = 0
+         ! === WPS-PNETCDF-PHASE2 ===
+#ifdef IO_PNETCDF
+         if (io_form_output == PNETCDF) then
+            comm_1 = comm
+            comm_2 = comm
+         end if
+#endif
    
          do i=1,NUM_FIELDS
             if ( (index(cname, trim(fields(i)%fieldname) ) /= 0) .and. &
@@ -1137,7 +1231,19 @@ module output_module
     
                ! Here, the output array has dimensions of the full grid if it was gathered together
                !   from all processors
-               if (my_proc_id == IO_NODE .and. nprocs > 1 .and. .not. do_tiled_output) then
+               ! === WPS-PNETCDF-PHASE2 ===
+#ifdef IO_PNETCDF
+               if (io_form_output == PNETCDF) then
+                  sd = fields(i)%dom_start
+                  ed = fields(i)%dom_end
+                  sp = fields(i)%patch_start
+                  ep = fields(i)%patch_end
+                  sm = fields(i)%mem_start
+                  em = fields(i)%mem_end
+               else if (my_proc_id == IO_NODE .and. nprocs > 1 .and. .not. parallel_write) then
+#else
+               if (my_proc_id == IO_NODE .and. nprocs > 1 .and. .not. parallel_write) then
+#endif
                   sd = fields(i)%dom_start
                   ed = fields(i)%dom_end
                   sm = sd
@@ -1169,6 +1275,13 @@ module output_module
 #ifdef IO_NETCDF
                if (io_form_output == NETCDF) then
                   call ext_ncd_write_field(handle, datestr, trim(fields(i)%fieldname), &
+                       real_dom_array, WRF_REAL, comm_1, comm_2, domain_desc, trim(fields(i)%mem_order), &
+                       trim(fields(i)%stagger), fields(i)%dimnames, sd, ed, sm, em, sp, ep, istatus)
+               end if
+#endif
+#ifdef IO_PNETCDF
+               if (io_form_output == PNETCDF) then
+                  call ext_pnc_write_field(handle, datestr, trim(fields(i)%fieldname), &
                        real_dom_array, WRF_REAL, comm_1, comm_2, domain_desc, trim(fields(i)%mem_order), &
                        trim(fields(i)%stagger), fields(i)%dimnames, sd, ed, sm, em, sp, ep, istatus)
                end if
@@ -1209,6 +1322,20 @@ module output_module
                         call ext_ncd_put_var_ti_integer(handle,'sr_x', &
                                                  trim(fields(i)%fieldname),(/fields(i)%sr_x/),1, istatus)
                         call ext_ncd_put_var_ti_integer(handle,'sr_y', &
+                                                 trim(fields(i)%fieldname),(/fields(i)%sr_y/),1, istatus)
+                    end if
+#endif
+#ifdef IO_PNETCDF
+                     if (io_form_output == PNETCDF) then
+                        call ext_pnc_put_var_ti_char(handle, 'units', &
+                                                trim(fields(i)%fieldname), trim(fields(i)%units), istatus)
+                        call ext_pnc_put_var_ti_char(handle, 'description', &
+                                                trim(fields(i)%fieldname), trim(fields(i)%descr), istatus)
+                        call ext_pnc_put_var_ti_char(handle, 'stagger', &
+                                                trim(fields(i)%fieldname), trim(fields(i)%stagger), istatus)
+                        call ext_pnc_put_var_ti_integer(handle,'sr_x', &
+                                                 trim(fields(i)%fieldname),(/fields(i)%sr_x/),1, istatus)
+                        call ext_pnc_put_var_ti_integer(handle,'sr_y', &
                                                  trim(fields(i)%fieldname),(/fields(i)%sr_y/),1, istatus)
                     end if
 #endif
@@ -1258,6 +1385,9 @@ module output_module
                                 flags, nflags, flag_excluded_middle)
  
       implicit none
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      logical :: parallel_write
   
       ! Arguments
       integer, intent(in) :: dyn_opt, west_east_dim, south_north_dim, bottom_top_dim, &
@@ -1283,6 +1413,14 @@ module output_module
                  local_sn_patch_e, local_sn_patch_e_stag
       integer :: i
       real, dimension(16) :: local_corner_lats, local_corner_lons
+      ! WPS-PNETCDF-PATCH
+      integer :: istatus_redef, istatus_enddef
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      parallel_write = do_tiled_output
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) parallel_write = .true.
+#endif
 
       local_we_patch_s      = we_patch_s
       local_we_patch_s_stag = we_patch_s_stag 
@@ -1344,7 +1482,15 @@ module output_module
          call parallel_bcast_real(local_corner_lons(16), processors(nproc_x-1, 0))
       end if
   
-      if (my_proc_id == IO_NODE .or. do_tiled_output) then
+      if (my_proc_id == IO_NODE .or. parallel_write) then
+#ifdef IO_PNETCDF
+         ! WPS-PNETCDF-PATCH: enter DEFINE mode ONCE before writing all attrs;
+         ! saves 76 redundant REDEF/ENDDEF cycles that trigger a PnetCDF deadlock
+         ! at multi-rank collective mode.
+         if (io_form_output == PNETCDF) then
+            call ext_pnc_redef(handle, istatus_redef)
+         end if
+#endif
   
          call ext_put_dom_ti_char          ('TITLE', title)
          call ext_put_dom_ti_char          ('SIMULATION_START_DATE', start_date)
@@ -1408,6 +1554,12 @@ module output_module
             end do
          end if
 
+#ifdef IO_PNETCDF
+         ! WPS-PNETCDF-PATCH: exit DEFINE mode ONCE after all attrs written
+         if (io_form_output == PNETCDF) then
+            call ext_pnc_enddef(handle, istatus_enddef)
+         end if
+#endif
       end if
  
    end subroutine write_global_attrs
@@ -1439,6 +1591,13 @@ module output_module
 #ifdef IO_NETCDF
       if (io_form_output == NETCDF) then
          call ext_ncd_put_dom_ti_integer(handle, trim(var_name), &
+                                         (/ var_value /), &
+                                         1, istatus)
+      end if
+#endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) then
+         call ext_pnc_put_dom_ti_integer(handle, trim(var_name), &
                                          (/ var_value /), &
                                          1, istatus)
       end if
@@ -1487,6 +1646,13 @@ module output_module
                                          n, istatus)
       end if
 #endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) then
+         call ext_pnc_put_dom_ti_integer(handle, trim(var_name), &
+                                         var_value, &
+                                         n, istatus)
+      end if
+#endif
 #ifdef IO_GRIB1
       if (io_form_output == GRIB1) then
          call ext_gr1_put_dom_ti_integer(handle, trim(var_name), &
@@ -1526,6 +1692,13 @@ module output_module
 #ifdef IO_NETCDF
       if (io_form_output == NETCDF) then
          call ext_ncd_put_dom_ti_real(handle, trim(var_name), &
+                                         (/ var_value /), &
+                                         1, istatus)
+      end if
+#endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) then
+         call ext_pnc_put_dom_ti_real(handle, trim(var_name), &
                                          (/ var_value /), &
                                          1, istatus)
       end if
@@ -1574,6 +1747,13 @@ module output_module
                                          n, istatus)
       end if
 #endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) then
+         call ext_pnc_put_dom_ti_real(handle, trim(var_name), &
+                                         var_value, &
+                                         n, istatus)
+      end if
+#endif
 #ifdef IO_GRIB1
       if (io_form_output == GRIB1) then
          call ext_gr1_put_dom_ti_real(handle, trim(var_name), &
@@ -1616,6 +1796,13 @@ module output_module
                                          istatus)
       end if
 #endif
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) then
+         call ext_pnc_put_dom_ti_char(handle, trim(var_name), &
+                                         trim(var_value), &
+                                         istatus)
+      end if
+#endif
 #ifdef IO_GRIB1
       if (io_form_output == GRIB1) then
          call ext_gr1_put_dom_ti_char(handle, trim(var_name), &
@@ -1638,11 +1825,20 @@ module output_module
    subroutine output_close()
   
       implicit none
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      logical :: parallel_write
   
       ! Local variables
       integer :: istatus
+
+      ! === WPS-PNETCDF-PHASE2 ===
+      parallel_write = do_tiled_output
+#ifdef IO_PNETCDF
+      if (io_form_output == PNETCDF) parallel_write = .true.
+#endif
   
-      if (my_proc_id == IO_NODE .or. do_tiled_output) then
+      if (my_proc_id == IO_NODE .or. parallel_write) then
   
          istatus = 0
 #ifdef IO_BINARY
@@ -1650,6 +1846,9 @@ module output_module
 #endif
 #ifdef IO_NETCDF
          if (io_form_output == NETCDF) call ext_ncd_ioclose(handle, istatus)
+#endif
+#ifdef IO_PNETCDF
+         if (io_form_output == PNETCDF) call ext_pnc_ioclose(handle, istatus)
 #endif
 #ifdef IO_GRIB1
          if (io_form_output == GRIB1) call ext_gr1_ioclose(handle, istatus)
@@ -1662,6 +1861,9 @@ module output_module
 #endif
 #ifdef IO_NETCDF
          if (io_form_output == NETCDF) call ext_ncd_ioexit(istatus)
+#endif
+#ifdef IO_PNETCDF
+         if (io_form_output == PNETCDF) call ext_pnc_ioexit(istatus)
 #endif
 #ifdef IO_GRIB1
          if (io_form_output == GRIB1) call ext_gr1_ioexit(istatus)
