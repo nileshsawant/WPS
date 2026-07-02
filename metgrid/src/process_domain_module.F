@@ -633,10 +633,17 @@ module process_domain_module
       static_list_array => list_get_keys(static_list)
       call list_init(flag_list)
       do i=1,size(static_list_array)
-         istatus = 0
+         ! WPS-PNETCDF-PATCH: unconditionally emit a FLAG_<field> attr for every static
+         ! field actually read from geo_em.  The stock upstream code queried geo_em for
+         ! FLAG_<field> integer attributes and only inserted when the returned value was
+         ! ==1 -- but the ext_get_dom_ti_integer_scalar wrapper leaves the output value
+         ! uninitialized on "attribute not found", so stock behaviour depends on
+         ! compiler-specific stack init (Intel happens to produce 1s, gfortran produces
+         ! 0s).  Emitting FLAG_<field> whenever geogrid actually generated the field is
+         ! the semantically correct behaviour and matches what downstream real.exe
+         ! expects.
          ctemp = 'FLAG_'//trim(static_list_array(i)%ckey)
-         call ext_get_dom_ti_integer_scalar(ctemp, istatus, suppress_errors=.true.)
-         if (istatus == 1) call list_insert(flag_list, ckey=ctemp, cvalue=ctemp)
+         call list_insert(flag_list, ckey=ctemp, cvalue=ctemp)
       end do
       deallocate(static_list_array)
       call list_destroy(static_list)
