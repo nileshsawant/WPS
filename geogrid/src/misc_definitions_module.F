@@ -30,7 +30,7 @@ module misc_definitions_module
 
    integer, parameter :: ONETWOONE=1, SMTHDESMTH=2, SMTHDESMTH_SPECIAL=3
 
-   integer, parameter :: BINARY=1, NETCDF=2, GRIB1=3, HDF=4
+   integer, parameter :: BINARY=1, NETCDF=2, GRIB1=3, HDF=4, PNETCDF=11
 
    integer, parameter :: BIG_ENDIAN=0, LITTLE_ENDIAN=1
 
